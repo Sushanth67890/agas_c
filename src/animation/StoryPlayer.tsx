@@ -157,7 +157,7 @@ export function StoryPlayer({
     if (ttsHealth?.available && text) {
       setAudioLoading(true);
       try {
-        const narration = await ensureNarration(item.scene.scene);
+        const narration = await ensureNarration(item.scene);
         if (token !== requestTokenRef.current) return;
 
         setActiveNarration(narration);

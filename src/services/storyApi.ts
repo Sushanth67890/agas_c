@@ -167,6 +167,33 @@ export async function regenerateScene(
   });
 }
 
+export function compactStoryContextForAdventure(story: Story) {
+  const clip = (value: string, max: number) => {
+    const text = (value || '').replace(/\s+/g, ' ').trim();
+    if (text.length <= max) return text;
+    const part = text.slice(0, max);
+    const boundary = part.lastIndexOf(' ');
+    return `${part.slice(0, boundary > max * 0.65 ? boundary : max).trim()}…`;
+  };
+  return {
+    title: clip(story.title, 100),
+    synopsis: clip(story.synopsis, 280),
+    genre: clip(story.genre, 60),
+    mood: clip(story.mood, 40),
+    setting: clip(story.setting, 120),
+    characters: story.characters.slice(0, 4).map((c) => ({
+      name: clip(c.name, 48),
+      personality: clip(c.personality, 100),
+    })),
+    plotBeats: {
+      beginning: clip(story.beginning, 150),
+      middle: clip(story.middle, 150),
+      climax: clip(story.climax, 150),
+      ending: clip(story.ending, 150),
+    },
+  };
+}
+
 export interface BranchContinuation {
   segmentTitle: string;
   storySegment: string;

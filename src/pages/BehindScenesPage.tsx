@@ -338,19 +338,17 @@ export function BehindScenesPage() {
       </div>
 
       {/* 3D pipeline */}
-      {project === null || true ? (
-        <div className="relative mb-8 h-[340px] overflow-hidden rounded-2xl border border-white/10 bg-surface/40 sm:h-[400px]">
-          <AIPipeline3D
-            nodes={PIPELINE_DEFS}
-            activeId={active}
-            onSelect={setActive}
-            className="absolute inset-0"
-          />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-base/90 to-transparent p-3 text-center text-[11px] text-ink-muted">
-            Live 3D pipeline — every glowing sphere is one real step of the CINEMORA workflow
-          </div>
+      <div className="relative mb-8 h-[340px] overflow-hidden rounded-2xl border border-white/10 bg-surface/40 sm:h-[400px]">
+        <AIPipeline3D
+          nodes={PIPELINE_DEFS}
+          activeId={active}
+          onSelect={setActive}
+          className="absolute inset-0"
+        />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-base/90 to-transparent p-3 text-center text-[11px] text-ink-muted">
+          Live 3D pipeline — every glowing sphere is one real step of the CINEMORA workflow
         </div>
-      ) : null}
+      </div>
 
       {/* Accessible pipeline buttons (also the 2D fallback) */}
       <div className="no-scrollbar mb-8 flex items-center gap-1 overflow-x-auto pb-2">

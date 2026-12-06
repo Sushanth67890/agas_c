@@ -95,6 +95,7 @@ function Connections({ nodes, activeId, reduced }: { nodes: PipelineNodeDef[]; a
       for (let p = 0; p < 6; p++) arr.push(p / 6);
     });
     return arr;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [segments]);
 
   useFrame((state) => {
@@ -154,8 +155,8 @@ function Connections({ nodes, activeId, reduced }: { nodes: PipelineNodeDef[]; a
   );
 }
 
-function NodeLabels({ nodes, activeId, onSelect }: { nodes: PipelineNodeDef[]; activeId: string | null; onSelect: (id: string) => void }) {
-  // 2D labels overlaid via drei Html would add weight; instead render accessible button list outside canvas.
+function NodeLabels() {
+  // Labels are rendered as accessible buttons outside the canvas; this placeholder keeps the export shape stable.
   return null;
 }
 
