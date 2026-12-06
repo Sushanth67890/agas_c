@@ -167,6 +167,108 @@ export async function regenerateScene(
   });
 }
 
+export interface BranchContinuation {
+  segmentTitle: string;
+  storySegment: string;
+  choices: string[];
+}
+
+const branchSchema = z.object({
+  segmentTitle: z.string().min(1),
+  storySegment: z.string().min(1),
+  choices: z.array(z.string().min(1)).min(2).max(3),
+});
+
+export async function generateBranchContinuation(params: {
+  storyContext: ReturnType<typeof compactStoryContext>;
+  characterNames: string[];
+  establishedSummary: string;
+  choiceLabel: string;
+}): Promise<BranchContinuation> {
+  const res = await invokeCinemora('POST', 'adventure/continue', {
+    storyContext: params.storyContext,
+    characterNames: params.characterNames.slice(0, 6),
+    establishedSummary: params.establishedSummary.slice(0, 1200),
+    choiceLabel: params.choiceLabel.slice(0, 200),
+  });
+  return parseResult(res, (body) => {
+    const parsed = branchSchema.safeParse(body.continuation);
+    if (!parsed.success) {
+      throw new ApiFailure('BAD_AI_RESPONSE', 'The next part of the adventure was incomplete. Please try again.');
+    }
+    return {
+      segmentTitle: parsed.data.segmentTitle.slice(0, 120),
+      storySegment: parsed.data.storySegment.slice(0, 4000),
+      choices: parsed.data.choices.map((c) => c.slice(0, 120)),
+    };
+  });
+}
+
+export interface ChallengeFeedbackResult {
+  strengths: string[];
+  improvement: string;
+  scores: { creativity: number; clarity: number; structure: number; characters: number; originality: number };
+}
+
+const challengeFeedbackSchema = z.object({
+  strengths: z.array(z.string().min(1)).min(1).max(4),
+  improvement: z.string().min(1),
+  scores: z.object({
+    creativity: z.number(),
+    clarity: z.number(),
+    structure: z.number(),
+    characters: z.number(),
+    originality: z.number(),
+  }),
+});
+
+export async function evaluateChallengeResponse(params: {
+  instruction: string;
+  response: string;
+}): Promise<ChallengeFeedbackResult> {
+  const res = await invokeCinemora('POST', 'challenge/feedback', {
+    instruction: params.instruction.slice(0, 400),
+    response: params.response.slice(0, 4000),
+  });
+  return parseResult(res, (body) => {
+    const parsed = challengeFeedbackSchema.safeParse(body.feedback);
+    if (!parsed.success) {
+      throw new ApiFailure('BAD_AI_RESPONSE', 'The challenge feedback was incomplete. Please try again.');
+    }
+    const clamp = (n: number) => Math.min(5, Math.max(1, Math.round(n)));
+    return {
+      strengths: parsed.data.strengths.map((s) => s.slice(0, 240)),
+      improvement: parsed.data.improvement.slice(0, 400),
+      scores: {
+        creativity: clamp(parsed.data.scores.creativity),
+        clarity: clamp(parsed.data.scores.clarity),
+        structure: clamp(parsed.data.scores.structure),
+        characters: clamp(parsed.data.scores.characters),
+        originality: clamp(parsed.data.scores.originality),
+      },
+    };
+  });
+}
+
+export async function generateCharacterAssist(params: {
+  fieldName: 'personality' | 'goals' | 'specialAbilities' | 'backstory';
+  characterName: string;
+  knownDetails: string;
+}): Promise<{ suggestion: string }> {
+  const res = await invokeCinemora('POST', 'character/assist', {
+    fieldName: params.fieldName,
+    characterName: params.characterName.slice(0, 80),
+    knownDetails: params.knownDetails.slice(0, 600),
+  });
+  return parseResult(res, (body) => {
+    const suggestion = typeof body.suggestion === 'string' ? body.suggestion.trim() : '';
+    if (!suggestion) {
+      throw new ApiFailure('BAD_AI_RESPONSE', 'The AI had no suggestion. Please try again.');
+    }
+    return { suggestion: suggestion.slice(0, 600) };
+  });
+}
+
 export interface GeneratedImage {
   sceneId: string;
   model: string;

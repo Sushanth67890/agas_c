@@ -1,7 +1,13 @@
 import { create } from 'zustand';
 import {
   createEmptyProject,
+  type AdventureNode,
+  type ChallengeEntry,
+  type Character,
+  type PosterDesign,
   type Scene,
+  type SceneDirection,
+  type SceneSoundPlan,
   type Story,
   type StoryIdea,
   type StoryProject,
@@ -29,6 +35,17 @@ interface StoryState {
   addScene: (afterIndex: number) => void;
   moveScene: (sceneId: string, direction: -1 | 1) => void;
   setVisualStyle: (style: VisualStyle) => void;
+  addManualCharacter: (character: Character) => void;
+  updateCharacter: (character: Character) => void;
+  removeCharacter: (characterId: string) => void;
+  duplicateCharacter: (characterId: string) => void;
+  addAdventureNode: (node: AdventureNode) => void;
+  setActiveAdventureNode: (nodeId: string | null) => void;
+  resetAdventureFrom: (nodeId: string) => void;
+  addChallengeEntry: (entry: ChallengeEntry) => void;
+  setPoster: (poster: PosterDesign | null) => void;
+  setSceneSoundPlan: (sceneId: string, plan: SceneSoundPlan) => void;
+  applySceneDirection: (sceneId: string, direction: SceneDirection) => void;
   setSceneStatus: (
     sceneId: string,
     status: Scene['status'],
@@ -152,6 +169,146 @@ export const useStoryStore = create<StoryState>((set, get) => ({
     const p = get().project;
     if (!p) return;
     set({ project: { ...p, visualStyle: style, updatedAt: Date.now() } });
+    scheduleSave(get, set);
+  },
+
+  addManualCharacter: (character) => {
+    const p = get().project;
+    if (!p) return;
+    set({ project: { ...p, characterBible: [...p.characterBible, character], updatedAt: Date.now() } });
+    scheduleSave(get, set);
+  },
+
+  updateCharacter: (character) => {
+    const p = get().project;
+    if (!p) return;
+    set({
+      project: {
+        ...p,
+        characterBible: p.characterBible.map((c) => (c.id === character.id ? character : c)),
+        updatedAt: Date.now(),
+      },
+    });
+    scheduleSave(get, set);
+  },
+
+  removeCharacter: (characterId) => {
+    const p = get().project;
+    if (!p) return;
+    set({
+      project: {
+        ...p,
+        characterBible: p.characterBible.filter((c) => c.id !== characterId),
+        updatedAt: Date.now(),
+      },
+    });
+    void saveNow(get, set);
+  },
+
+  duplicateCharacter: (characterId) => {
+    const p = get().project;
+    if (!p) return;
+    const source = p.characterBible.find((c) => c.id === characterId);
+    if (!source) return;
+    const copy: Character = {
+      ...source,
+      id: makeId('character'),
+      name: `${source.name} (copy)`,
+      portraitKey: undefined,
+    };
+    set({ project: { ...p, characterBible: [...p.characterBible, copy], updatedAt: Date.now() } });
+    scheduleSave(get, set);
+  },
+
+  addAdventureNode: (node) => {
+    const p = get().project;
+    if (!p) return;
+    set({
+      project: {
+        ...p,
+        adventure: {
+          nodes: [...p.adventure.nodes, node],
+          activeNodeId: node.id,
+        },
+        updatedAt: Date.now(),
+      },
+    });
+    scheduleSave(get, set);
+  },
+
+  setActiveAdventureNode: (nodeId) => {
+    const p = get().project;
+    if (!p) return;
+    set({ project: { ...p, adventure: { ...p.adventure, activeNodeId: nodeId }, updatedAt: Date.now() } });
+    scheduleSave(get, set);
+  },
+
+  // Explore an alternative branch: drop everything after the revisited node so the
+  // original path text is replaced by the new continuation from that point.
+  resetAdventureFrom: (nodeId) => {
+    const p = get().project;
+    if (!p) return;
+    const index = p.adventure.nodes.findIndex((n) => n.id === nodeId);
+    if (index < 0) return;
+    const kept = p.adventure.nodes.slice(0, index + 1);
+    set({
+      project: {
+        ...p,
+        adventure: { nodes: kept, activeNodeId: nodeId },
+        updatedAt: Date.now(),
+      },
+    });
+    scheduleSave(get, set);
+  },
+
+  addChallengeEntry: (entry) => {
+    const p = get().project;
+    if (!p) return;
+    set({ project: { ...p, challenges: [...p.challenges, entry], updatedAt: Date.now() } });
+    scheduleSave(get, set);
+  },
+
+  setPoster: (poster) => {
+    const p = get().project;
+    if (!p) return;
+    set({ project: { ...p, poster, updatedAt: Date.now() } });
+    scheduleSave(get, set);
+  },
+
+  setSceneSoundPlan: (sceneId, plan) => {
+    const p = get().project;
+    if (!p) return;
+    set({
+      project: {
+        ...p,
+        soundPlans: { ...p.soundPlans, [sceneId]: plan },
+        updatedAt: Date.now(),
+      },
+    });
+    scheduleSave(get, set);
+  },
+
+  applySceneDirection: (sceneId, direction) => {
+    const p = get().project;
+    if (!p) return;
+    set({
+      project: {
+        ...p,
+        scenes: p.scenes.map((s) =>
+          s.id === sceneId
+            ? {
+                ...s,
+                direction,
+                cameraFraming: direction.cameraFraming,
+                cameraMovement: direction.cameraMovement,
+                lighting: direction.lighting,
+                transition: direction.transition,
+              }
+            : s,
+        ),
+        updatedAt: Date.now(),
+      },
+    });
     scheduleSave(get, set);
   },
 

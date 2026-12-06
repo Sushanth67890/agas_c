@@ -24,6 +24,8 @@ export const SCENE_COUNT: Record<StoryLength, number> = {
   long: 8,
 };
 
+export type CharacterRole = 'Main character' | 'Supporting character' | 'Antagonist' | 'Narrator';
+
 export interface Character {
   id: string;
   name: string;
@@ -36,6 +38,16 @@ export interface Character {
   personality: string;
   colorPalette: string;
   canonicalDescription: string;
+  role?: CharacterRole;
+  strengths?: string;
+  weaknesses?: string;
+  goals?: string;
+  specialAbilities?: string;
+  facialExpressions?: string;
+  relationships?: string;
+  continuityRules?: string;
+  manualCreated?: boolean;
+  portraitKey?: string;
 }
 
 export type SceneStatus = 'pending' | 'queued' | 'generating' | 'completed' | 'failed';
@@ -62,6 +74,7 @@ export interface Scene {
   status: SceneStatus;
   error?: string;
   isSampleImage?: boolean;
+  direction?: SceneDirection;
 }
 
 export interface StoryIdea {
@@ -71,6 +84,145 @@ export interface StoryIdea {
   genre: Genre;
   mood: Mood;
   length: StoryLength;
+}
+
+export interface SceneDirection {
+  cameraFraming: string;
+  cameraMovement: string;
+  lighting: string;
+  mood: string;
+  composition: string;
+  transition: string;
+  appliedAt: number;
+}
+
+export const CAMERA_FRAMINGS = [
+  'Extreme close-up',
+  'Close-up',
+  'Medium shot',
+  'Wide shot',
+  'Establishing shot',
+  'Over-the-shoulder shot',
+  'Aerial view',
+] as const;
+
+export const CAMERA_MOVEMENTS = [
+  'Static camera',
+  'Pan',
+  'Tilt',
+  'Zoom in',
+  'Zoom out',
+  'Tracking movement',
+  'Gentle cinematic movement',
+] as const;
+
+export const LIGHTING_OPTIONS = [
+  'Bright daylight',
+  'Golden-hour light',
+  'Soft indoor light',
+  'Dramatic shadows',
+  'Moonlight',
+  'Magical glow',
+  'Atmospheric lighting',
+] as const;
+
+export const DIRECTOR_MOODS = [
+  'Happy',
+  'Mysterious',
+  'Exciting',
+  'Peaceful',
+  'Suspenseful',
+  'Emotional',
+  'Magical',
+] as const;
+
+export const TRANSITION_OPTIONS = ['Cut', 'Fade', 'Dissolve', 'Slide', 'Zoom transition'] as const;
+
+export interface AdventureChoice {
+  id: string;
+  label: string;
+}
+
+export interface AdventureNode {
+  id: string;
+  parentId: string | null;
+  choiceLabel: string;
+  title: string;
+  storySegment: string;
+  choices: AdventureChoice[];
+}
+
+export interface AdventureState {
+  nodes: AdventureNode[];
+  activeNodeId: string | null;
+}
+
+export interface ChallengeScores {
+  creativity: number;
+  clarity: number;
+  structure: number;
+  characters: number;
+  originality: number;
+}
+
+export interface ChallengeFeedback {
+  strengths: string[];
+  improvement: string;
+  scores: ChallengeScores;
+}
+
+export interface ChallengeEntry {
+  id: string;
+  challengeId: string;
+  response: string;
+  feedback: ChallengeFeedback | null;
+  completedAt: number;
+}
+
+export type PosterLayout =
+  | 'Adventure'
+  | 'Fantasy'
+  | 'Mystery'
+  | 'Science Fiction'
+  | 'Comedy'
+  | 'Nature'
+  | 'Heroic';
+
+export interface PosterDesign {
+  title: string;
+  tagline: string;
+  description: string;
+  characters: string;
+  genre: string;
+  mood: string;
+  layout: PosterLayout;
+  credit: string;
+  imageKey: string | null;
+  titlePlacement: 'top' | 'bottom' | 'center';
+}
+
+export type AmbienceCategory =
+  | 'none'
+  | 'nature'
+  | 'rain'
+  | 'wind'
+  | 'forest'
+  | 'water'
+  | 'city'
+  | 'footsteps'
+  | 'door'
+  | 'magical'
+  | 'scifi'
+  | 'action'
+  | 'transition';
+
+export type MusicBed = 'none' | 'gentle' | 'tense' | 'uplifting';
+
+export interface SceneSoundPlan {
+  ambience: AmbienceCategory;
+  effects: string[];
+  music: MusicBed;
+  volume: number;
 }
 
 export interface Story {
@@ -103,6 +255,10 @@ export interface StoryProject {
   characterBible: Character[];
   scenes: Scene[];
   visualStyle: VisualStyle;
+  adventure: AdventureState;
+  challenges: ChallengeEntry[];
+  poster: PosterDesign | null;
+  soundPlans: Record<string, SceneSoundPlan>;
 }
 
 export function createEmptyProject(sessionId: string): StoryProject {
@@ -115,6 +271,10 @@ export function createEmptyProject(sessionId: string): StoryProject {
     characterBible: [],
     scenes: [],
     visualStyle: 'Realistic 3D Cinematic Animation',
+    adventure: { nodes: [], activeNodeId: null },
+    challenges: [],
+    poster: null,
+    soundPlans: {},
   };
 }
 

@@ -160,6 +160,21 @@ const RegenerateSceneRequest = z.object({
   instruction: z.string().max(300).optional().default(''),
 }).refine((value) => Boolean(value.storyContext || value.story), 'storyContext is required');
 const ImageGenerateRequest = z.object({ prompt: z.string().min(8).max(MAX_IMAGE_PROMPT_CHARS), sceneId: z.string().min(1).max(80), visualStyle: z.string().max(120).optional().default('') });
+const AdventureContinueRequest = z.object({
+  storyContext: CompactStoryContextSchema,
+  characterNames: z.array(z.string().max(80)).max(6).optional().default([]),
+  establishedSummary: z.string().max(1200),
+  choiceLabel: z.string().min(1).max(200),
+});
+const ChallengeFeedbackRequest = z.object({
+  instruction: z.string().min(4).max(400),
+  response: z.string().min(4).max(4000),
+});
+const CharacterAssistRequest = z.object({
+  fieldName: z.enum(['personality', 'goals', 'specialAbilities', 'backstory']),
+  characterName: z.string().min(1).max(80),
+  knownDetails: z.string().max(600).optional().default(''),
+});
 const AudioSynthesizeRequest = z.object({
   sceneId: z.string().min(1).max(80),
   text: z.string().trim().min(1).max(500),
@@ -689,6 +704,128 @@ app.post('/api/image/generate', async (req, res) => {
     aiLog('Agnes', 'image/generate', 'UNEXPECTED_ERROR', requestId, { message: error instanceof Error ? error.message : String(error), elapsedMs: Date.now() - startedAt });
     console.error('[image/generate:agnes]', error);
     return fail(res, 'AGNES_REQUEST_FAILED', 'Agnes image generation failed. Check the API configuration and server logs.', 502);
+  }
+});
+
+app.post('/api/adventure/continue', async (req, res) => {
+  const parsed = AdventureContinueRequest.safeParse(req.body);
+  if (!parsed.success) return fail(res, 'BAD_REQUEST', 'A compact story summary and a selected choice are required.', 400);
+  const ai = getAi();
+  if (!ai) return aiUnavailable(res);
+  const { storyContext, characterNames, establishedSummary, choiceLabel } = parsed.data;
+  const prompt = `${SAFETY_INSTRUCTION}\n\nContinue an interactive branching adventure for students aged 11-16.\nSTORY: ${storyContext.title} — ${storyContext.synopsis}\nGENRE/MOOD: ${storyContext.genre} / ${storyContext.mood}\nSETTING: ${storyContext.setting}\nCHARACTERS: ${characterNames.length ? characterNames.join(', ') : storyContext.characters.map((c) => c.name).join(', ')}\nESTABLISHED EVENTS SO FAR: ${establishedSummary}\nTHE STUDENT CHOSE: ${choiceLabel}\n\nWrite the NEXT part of the adventure that follows from this choice. Respect every established event. Keep it to 100-160 words in 2-3 paragraphs, ending at a new decision point. Return JSON only: {"segmentTitle": short title, "storySegment": the story text, "choices": [two or three short clear next-step options the student could take]}. No extra text.`;
+  const requestId = String(res.locals.requestId || randomUUID());
+  const startedAt = Date.now();
+  aiLog('Gemini', 'adventure/continue', 'REQUEST', requestId, {
+    model: TEXT_MODEL, choiceLength: choiceLabel.length,
+    establishedSummaryLength: establishedSummary.length,
+    estimatedInputTokens: estimateTokensFromText(prompt),
+  });
+  try {
+    const result = await withTimeout(generateWithRetry(() => ai.models.generateContent({
+      model: TEXT_MODEL, contents: prompt,
+      config: { responseMimeType: 'application/json', maxOutputTokens: 1200, temperature: 0.6 },
+    })), REQUEST_TIMEOUT_MS);
+    const rawOutput = (result.text || '').trim();
+    aiLog('Gemini', 'adventure/continue', 'RAW_MODEL_OUTPUT', requestId, {
+      model: TEXT_MODEL, outputLength: rawOutput.length,
+      finishReason: result.candidates?.[0]?.finishReason, usage: result.usageMetadata, elapsedMs: Date.now() - startedAt,
+    });
+    const continuation = z.object({ segmentTitle: z.string().min(1), storySegment: z.string().min(1), choices: z.array(z.string().min(1)).min(2).max(3) }).safeParse(parseModelJson(rawOutput));
+    if (!continuation.success) {
+      aiLog('Gemini', 'adventure/continue', 'VALIDATION_FAILED', requestId, { issues: continuation.error.issues });
+      return fail(res, 'BAD_AI_RESPONSE', 'The adventure continuation was incomplete. Try again.', 502);
+    }
+    aiLog('Gemini', 'adventure/continue', 'VALIDATED_OUTPUT', requestId, { model: TEXT_MODEL, segmentTitle: continuation.data.segmentTitle, choiceCount: continuation.data.choices.length, elapsedMs: Date.now() - startedAt });
+    return json(res, { success: true, continuation: continuation.data, model: TEXT_MODEL });
+  } catch (error) {
+    const mapped = errorPayload(error);
+    aiLog('Gemini', 'adventure/continue', 'ERROR', requestId, { code: mapped.code, status: mapped.status, message: error instanceof Error ? error.message : String(error), elapsedMs: Date.now() - startedAt });
+    console.error('[adventure/continue]', mapped.code, error);
+    return fail(res, mapped.code, mapped.message, mapped.status);
+  }
+});
+
+app.post('/api/challenge/feedback', async (req, res) => {
+  const parsed = ChallengeFeedbackRequest.safeParse(req.body);
+  if (!parsed.success) return fail(res, 'BAD_REQUEST', 'Provide the challenge instruction and the student response.', 400);
+  const ai = getAi();
+  if (!ai) return aiUnavailable(res);
+  const { instruction, response } = parsed.data;
+  const prompt = `${SAFETY_INSTRUCTION}\n\nA student aged 11-16 completed a creative writing challenge in a filmmaking studio app. Be warm, encouraging and constructive — never harsh. Never request personal information.\nCHALLENGE: ${instruction}\nSTUDENT RESPONSE: ${response}\n\nScore each rubric from 1 to 5: creativity, clarity, structure, characters, originality. Return JSON only: {"strengths": [one or two specific things they did well], "improvement": one practical friendly suggestion, "scores": {"creativity": n, "clarity": n, "structure": n, "characters": n, "originality": n}}. No extra text.`;
+  const requestId = String(res.locals.requestId || randomUUID());
+  const startedAt = Date.now();
+  aiLog('Gemini', 'challenge/feedback', 'REQUEST', requestId, {
+    model: FAST_MODEL, responseLength: response.length,
+    estimatedInputTokens: estimateTokensFromText(prompt),
+  });
+  try {
+    const result = await withTimeout(generateWithRetry(() => ai.models.generateContent({
+      model: FAST_MODEL, contents: prompt,
+      config: { responseMimeType: 'application/json', maxOutputTokens: 700, temperature: 0.4 },
+    })), REQUEST_TIMEOUT_MS);
+    const rawOutput = (result.text || '').trim();
+    aiLog('Gemini', 'challenge/feedback', 'RAW_MODEL_OUTPUT', requestId, {
+      model: FAST_MODEL, outputLength: rawOutput.length,
+      finishReason: result.candidates?.[0]?.finishReason, usage: result.usageMetadata, elapsedMs: Date.now() - startedAt,
+    });
+    const FeedbackSchema = z.object({
+      strengths: z.array(z.string().min(1)).min(1).max(4),
+      improvement: z.string().min(1),
+      scores: z.object({ creativity: z.number(), clarity: z.number(), structure: z.number(), characters: z.number(), originality: z.number() }),
+    });
+    const feedback = FeedbackSchema.safeParse(parseModelJson(rawOutput));
+    if (!feedback.success) {
+      aiLog('Gemini', 'challenge/feedback', 'VALIDATION_FAILED', requestId, { issues: feedback.error.issues });
+      return fail(res, 'BAD_AI_RESPONSE', 'The challenge feedback was incomplete. Try again.', 502);
+    }
+    aiLog('Gemini', 'challenge/feedback', 'VALIDATED_OUTPUT', requestId, { model: FAST_MODEL, strengthCount: feedback.data.strengths.length, elapsedMs: Date.now() - startedAt });
+    return json(res, { success: true, feedback: feedback.data, model: FAST_MODEL });
+  } catch (error) {
+    const mapped = errorPayload(error);
+    aiLog('Gemini', 'challenge/feedback', 'ERROR', requestId, { code: mapped.code, status: mapped.status, message: error instanceof Error ? error.message : String(error), elapsedMs: Date.now() - startedAt });
+    console.error('[challenge/feedback]', mapped.code, error);
+    return fail(res, mapped.code, mapped.message, mapped.status);
+  }
+});
+
+app.post('/api/character/assist', async (req, res) => {
+  const parsed = CharacterAssistRequest.safeParse(req.body);
+  if (!parsed.success) return fail(res, 'BAD_REQUEST', 'Provide a character field and name.', 400);
+  const ai = getAi();
+  if (!ai) return aiUnavailable(res);
+  const { fieldName, characterName, knownDetails } = parsed.data;
+  const fieldLabels: Record<string, string> = {
+    personality: 'a vivid personality in one or two sentences',
+    goals: 'one clear goal and motivation in one sentence',
+    specialAbilities: 'one interesting special ability in one sentence',
+    backstory: 'a short backstory in two sentences',
+  };
+  const prompt = `${SAFETY_INSTRUCTION}\n\nHelp a student aged 11-16 develop a fictional character for their animation story.\nCHARACTER NAME: ${characterName}\nKNOWN DETAILS: ${knownDetails || 'none yet'}\n\nWrite ${fieldLabels[fieldName] ?? 'a short creative suggestion'}. Be imaginative and age-appropriate. Return JSON only: {"suggestion": "..."}. No extra text.`;
+  const requestId = String(res.locals.requestId || randomUUID());
+  const startedAt = Date.now();
+  aiLog('Gemini', 'character/assist', 'REQUEST', requestId, {
+    model: FAST_MODEL, fieldName, nameLength: characterName.length,
+    estimatedInputTokens: estimateTokensFromText(prompt),
+  });
+  try {
+    const result = await withTimeout(generateWithRetry(() => ai.models.generateContent({
+      model: FAST_MODEL, contents: prompt,
+      config: { responseMimeType: 'application/json', maxOutputTokens: 400, temperature: 0.7 },
+    })), REQUEST_TIMEOUT_MS);
+    const rawOutput = (result.text || '').trim();
+    const suggestion = z.object({ suggestion: z.string().min(1) }).safeParse(parseModelJson(rawOutput));
+    if (!suggestion.success) {
+      aiLog('Gemini', 'character/assist', 'VALIDATION_FAILED', requestId, { issues: suggestion.error.issues });
+      return fail(res, 'BAD_AI_RESPONSE', 'The AI had no suggestion. Try again.', 502);
+    }
+    aiLog('Gemini', 'character/assist', 'VALIDATED_OUTPUT', requestId, { model: FAST_MODEL, suggestionLength: suggestion.data.suggestion.length, elapsedMs: Date.now() - startedAt });
+    return json(res, { success: true, suggestion: suggestion.data.suggestion, model: FAST_MODEL });
+  } catch (error) {
+    const mapped = errorPayload(error);
+    aiLog('Gemini', 'character/assist', 'ERROR', requestId, { code: mapped.code, status: mapped.status, message: error instanceof Error ? error.message : String(error), elapsedMs: Date.now() - startedAt });
+    console.error('[character/assist]', mapped.code, error);
+    return fail(res, mapped.code, mapped.message, mapped.status);
   }
 });
 
