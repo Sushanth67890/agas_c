@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { Clapperboard, Plus, Maximize2, Minimize2, RotateCcw } from 'lucide-react';
 import { useStoryStore } from '@/store/storyStore';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -50,15 +51,27 @@ export function Navbar() {
             <NavLink
               key={l.to}
               to={l.to}
+              end={l.to === '/'}
               className={({ isActive }) =>
-                `rounded-lg px-3.5 py-2 text-sm font-medium transition min-h-[44px] flex items-center ${
+                `relative rounded-lg px-3.5 py-2 text-sm font-medium transition min-h-[44px] flex items-center ${
                   isActive
-                    ? 'bg-primary/20 text-primary-bright'
+                    ? 'text-primary-bright'
                     : 'text-ink-muted hover:bg-white/5 hover:text-ink'
                 }`
               }
             >
-              {l.label}
+              {({ isActive }) => (
+                <>
+                  {isActive && (
+                    <motion.span
+                      layoutId="nav-active-pill"
+                      className="absolute inset-0 rounded-lg bg-primary/20"
+                      transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                    />
+                  )}
+                  <span className="relative z-10">{l.label}</span>
+                </>
+              )}
             </NavLink>
           ))}
         </nav>

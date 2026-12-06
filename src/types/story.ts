@@ -357,3 +357,7 @@ export const SAMPLE_IDEAS: StoryIdea[] = [
 
 export const SAFETY_MESSAGE =
   'Create kind, respectful stories. Do not enter personal information.';
+
+export function makeSafeId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}

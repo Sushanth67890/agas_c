@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   BookOpen,
   Film,
@@ -10,6 +10,7 @@ import {
   ArrowRight,
   ShieldCheck,
   Clock,
+  ChevronDown,
 } from 'lucide-react';
 import { FloatingStorybook } from '@/three/FloatingStorybook';
 import { assets } from '@/assetManifest';
@@ -22,39 +23,52 @@ const STAGE_CARDS = [
     num: '01',
     icon: BookOpen,
     title: 'Story Creator',
-    desc: 'Type one big idea. The AI writes a full story with characters, a conflict, and a happy ending.',
+    desc: 'Start with an idea. Create an original story.',
+    detail: 'You provide a story idea, pick a genre like Fantasy Adventure or Mystery, and choose a mood such as Magical or Exciting. The AI then writes a complete story with characters and plot beats — in seconds.',
+    exampleIn: '"A little robot discovers a magical forest." — Genre: Fantasy Adventure · Mood: Magical',
+    exampleOut: 'Title: "Bolt and the Glowing Woods" — a full story with a beginning, an exciting middle, and a warm ending.',
     to: '/studio?stage=1',
-    cta: 'Start writing',
+    cta: 'Explore Story Creation',
   },
   {
     num: '02',
     icon: Film,
     title: 'AI Story Director',
-    desc: 'The AI becomes your film director: a character bible and a scene-by-scene storyboard with camera moves.',
+    desc: 'Watch AI organize your imagination into a movie storyboard.',
+    detail: 'The AI acts like a film director. It splits your story into scenes, plans camera angles like close-ups and aerial views, chooses lighting, writes dialogue and narration — and builds a Character Bible so everyone looks consistent.',
+    exampleIn: 'The finished story + "6 scenes, cinematic style"',
+    exampleOut: 'Scene cards: "Scene 3 — Close-up, moonlight, Ember looks at the frozen waterfall..." with editable details.',
     to: '/studio?stage=2',
-    cta: 'Direct scenes',
+    cta: 'Explore AI Director',
   },
   {
     num: '03',
     icon: Palette,
     title: 'AI Illustration Studio',
-    desc: 'Every scene gets a cinematic illustration in one consistent visual style, ready for the big screen.',
+    desc: 'Bring your characters and environments to life.',
+    detail: 'Each scene gets a cinematic 16:9 illustration generated from its visual prompt. A basic prompt gives a simple picture; adding detail about lighting, mood and camera framing changes the result — try a before-and-after prompt yourself in the studio.',
+    exampleIn: '"Ember at the waterfall, moonlight, mist, close-up"',
+    exampleOut: 'A polished scene illustration in your chosen visual style (sample artwork shown in demos).',
     to: '/studio?stage=3',
-    cta: 'Illustrate',
+    cta: 'Explore Illustration',
   },
   {
     num: '04',
     icon: Play,
     title: 'Animation Theatre',
-    desc: 'Your story plays like a film: Ken Burns camera moves, cross-dissolves, narration, and subtitles.',
+    desc: 'Experience your story as an animated movie.',
+    detail: 'Still images gain cinematic camera movement and cross-dissolves, while a local voice engine narrates every scene. Subtitles highlight each word using real audio timestamps, right in your browser — no video file needed.',
+    exampleIn: 'Scene images + narration audio + word timings',
+    exampleOut: 'A playable movie: Ken Burns moves, dissolves, narration, word-synced subtitles.',
     to: '/theatre',
-    cta: 'Watch it play',
+    cta: 'Explore Animation',
   },
 ];
 
 export function HomePage() {
   const project = useStoryStore((s) => s.project);
   const [heroImgExists, setHeroImgExists] = useState(false);
+  const [expanded, setExpanded] = useState<string | null>(null);
 
   useEffect(() => {
     const img = new Image();
@@ -164,8 +178,18 @@ export function HomePage() {
               viewport={{ once: true, margin: '-60px' }}
               transition={{ duration: 0.5, delay: i * 0.1 }}
             >
-              <Link to={card.to} className="group block h-full">
-                <GlassPanel className="flex h-full flex-col p-6 transition-all duration-300 group-hover:-translate-y-1.5 group-hover:border-primary/40 group-hover:shadow-xl group-hover:shadow-primary/10">
+              <GlassPanel
+                className={`flex h-full flex-col p-6 transition-all duration-300 ${
+                  expanded === card.num
+                    ? 'border-primary/50 shadow-xl shadow-primary/15 -translate-y-1'
+                    : 'hover:-translate-y-1.5 hover:border-primary/40 hover:shadow-xl hover:shadow-primary/10'
+                }`}
+              >
+                <button
+                  onClick={() => setExpanded(expanded === card.num ? null : card.num)}
+                  aria-expanded={expanded === card.num}
+                  className="flex h-full flex-1 flex-col text-left"
+                >
                   <div className="mb-4 flex items-center justify-between">
                     <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-primary/25 to-cyan-accent/15 text-primary-bright">
                       <card.icon size={20} />
@@ -175,18 +199,41 @@ export function HomePage() {
                     </span>
                   </div>
                   <h3 className="text-lg font-bold">{card.title}</h3>
-                  <p className="mt-2 flex-1 text-sm leading-relaxed text-ink-muted">
-                    {card.desc}
-                  </p>
-                  <span className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-primary-bright">
-                    {card.cta}
-                    <ArrowRight
-                      size={15}
-                      className="transition-transform group-hover:translate-x-1"
-                    />
+                  <p className="mt-2 text-sm leading-relaxed text-ink-muted">{card.desc}</p>
+                  <span className="mt-3 inline-flex items-center gap-1 text-[11px] font-semibold text-primary-bright">
+                    {expanded === card.num ? 'Hide details' : 'See how it works'}
+                    <ChevronDown size={12} className={`transition-transform ${expanded === card.num ? 'rotate-180' : ''}`} />
                   </span>
-                </GlassPanel>
-              </Link>
+                </button>
+                <AnimatePresence>
+                  {expanded === card.num && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.3 }}
+                      className="overflow-hidden"
+                    >
+                      <div className="flex flex-col gap-2.5 pt-4">
+                        <p className="text-xs leading-relaxed text-ink">{card.detail}</p>
+                        <div className="rounded-lg bg-white/5 p-2.5 text-[11px] text-ink-muted">
+                          <span className="font-bold text-ink-muted/70">In: </span>
+                          <span className="whitespace-pre-line">{card.exampleIn}</span>
+                        </div>
+                        <div className="rounded-lg bg-emerald-500/5 p-2.5 text-[11px] text-ink-muted">
+                          <span className="font-bold text-emerald-300">Out: </span>
+                          <span className="whitespace-pre-line">{card.exampleOut}</span>
+                        </div>
+                        <Link to={card.to} className="mt-1">
+                          <PrimaryButton className="w-full px-4 py-2.5 text-xs">
+                            {card.cta} <ArrowRight size={13} />
+                          </PrimaryButton>
+                        </Link>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </GlassPanel>
             </motion.div>
           ))}
         </div>

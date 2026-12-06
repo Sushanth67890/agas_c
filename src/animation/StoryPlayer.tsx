@@ -157,7 +157,7 @@ export function StoryPlayer({
     if (ttsHealth?.available && text) {
       setAudioLoading(true);
       try {
-        const narration = await ensureNarration(item.scene);
+        const narration = await ensureNarration(item.scene.scene);
         if (token !== requestTokenRef.current) return;
 
         setActiveNarration(narration);
@@ -176,7 +176,7 @@ export function StoryPlayer({
           setPlaying(true);
           // Generate the next scene while this scene is playing, avoiding a pause at the cut.
           const next = scenes[safeIndex + 1];
-          if (next) void ensureNarration(next).catch((error) => {
+          if (next) void ensureNarration(next.scene).catch((error) => {
             console.warn('[CINEMORA TTS] Next scene pre-generation failed; it will retry at playback:', error);
           });
         } catch (playError) {
@@ -274,11 +274,11 @@ export function StoryPlayer({
       return;
     }
 
-    void playSceneAtRef.current(index);
+    void playSceneAtRef.current?.(index);
   }, [activeNarration, activeNarrationSceneId, advanceAfterScene, audioError, audioLoading, clearFallbackTimer, current, index, muted, playing]);
 
   const restart = useCallback(() => {
-    void playSceneAtRef.current(0);
+    void playSceneAtRef.current?.(0);
   }, []);
 
   useEffect(() => {
